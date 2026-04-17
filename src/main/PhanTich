@@ -1,0 +1,67 @@
+## Phần 1 - Thiết kế Kiến trúc & Logic
+
+### Luồng hoạt động (Data Flow)
+
+Người dùng bấm chọn ngôn ngữ (ví dụ: ?lang=ja hoặc ?lang=ko) trên giao diện.
+Request được gửi lên server kèm theo tham số `lang`.
+
+Spring sử dụng `LocaleChangeInterceptor` để "đánh chặn" request này, đọc giá trị `lang` và thay đổi ngôn ngữ hiện tại.
+
+Sau đó, `LocaleResolver` sẽ lưu lại ngôn ngữ người dùng đã chọn (cookie hoặc session).
+
+Khi render lại giao diện, Thymeleaf sẽ đọc các key từ file `.properties` tương ứng với ngôn ngữ hiện tại và hiển thị nội dung đã được dịch.
+
+Nếu người dùng truy cập lại lần sau, hệ thống sẽ lấy lại ngôn ngữ đã lưu trước đó và hiển thị đúng mà không cần chọn lại.
+
+---
+
+## Phần 3 - Kịch bản Test rủi ro (Bẫy dữ liệu `?lang=ar`)
+
+### Mục tiêu test
+
+Xác minh hệ thống không bị lỗi trắng trang khi người dùng nhập mã ngôn ngữ không hỗ trợ (ví dụ `ar`), và tự động fallback về tiếng Anh theo đúng chuẩn xử lý i18n của Spring.
+
+### Các bước thực hiện
+
+1. Mở trang chủ với URL bình thường: `/`.
+2. Nhập trực tiếp URL: `/?lang=ar`.
+3. Quan sát nội dung hiển thị trên giao diện (các key như Hello, Cart, Promotion).
+4. Kiểm tra trạng thái phản hồi HTTP và log server.
+
+### Kết quả mong đợi
+
+- Không phát sinh exception, không lỗi 500, không trắng trang.
+- Hệ thống tự chuyển sang locale mặc định `en`.
+- Giao diện hiển thị tiếng Anh từ file `messages.properties`.
+
+### Kết quả đạt được
+
+- Request `/?lang=ar` được `LocaleChangeInterceptor` bắt tham số `lang`.
+- Giá trị `ar` không nằm trong danh sách hỗ trợ (`en`, `ja`, `ko`) nên được đưa về `Locale.ENGLISH` trong `parseLocaleValue(...)`.
+- Trang vẫn render bình thường qua `index.html`, toàn bộ text hiển thị theo tiếng Anh.
+- Không có lỗi sập hệ thống; fallback hoạt động đúng yêu cầu.
+
+### Giải thích kỹ thuật fallback
+
+- `CookieLocaleResolver` đặt `defaultLocale = Locale.ENGLISH` để luôn có ngôn ngữ an toàn mặc định.
+- `LocaleChangeInterceptor` dùng `paramName = "lang"` và `ignoreInvalidLocale = true` để không ném lỗi khi input locale bất thường.
+- Logic custom trong `parseLocaleValue(...)` đảm bảo mọi mã ngoài whitelist đều rơi về `en`.
+
+---
+
+### Công cụ dùng để nhận diện đổi ngôn ngữ
+
+Spring sử dụng `LocaleChangeInterceptor` để bắt tham số `lang` trên URL và xử lý việc chuyển đổi ngôn ngữ.
+
+---
+
+### Lựa chọn bộ nhớ ngôn ngữ
+
+Chọn: CookieLocaleResolver
+
+Lý do:
+Cookie được lưu ở phía client nên vẫn giữ được ngôn ngữ ngay cả khi người dùng tắt trình duyệt và quay lại vào hôm sau.
+SessionLocaleResolver chỉ lưu trong session, khi tắt trình duyệt sẽ mất.
+Yêu cầu đề bài cần ghi nhớ lâu dài nên Cookie là phù hợp hơn.
+
+---
